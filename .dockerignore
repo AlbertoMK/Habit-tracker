@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+build
+coverage
+data
+.git
+.gitignore
+*.log
+npm-debug.log*
+.DS_Store
+.env
+.env.*
+!.env.example
+requirements.md
+README.md

@@ -1,0 +1,407 @@
+@import "tailwindcss";
+
+/* =============================================================================
+   DESIGN TOKENS
+   -----------------------------------------------------------------------------
+   All tokens are defined as CSS custom properties so a single change (e.g. the
+   user's accent colour) propagates across the whole app in both light and dark
+   themes. Components MUST consume these tokens (via the Tailwind utilities
+   exposed in the `@theme inline` block below, or via `var(--token)`), and must
+   never hardcode raw colour/size values.
+
+   Theme switching is driven by the `data-theme` attribute on <html>
+   (managed by ThemeProvider), NOT by `prefers-color-scheme` alone, so the user
+   can pick a theme manually. `prefers-color-scheme` is only used as the initial
+   default before any explicit choice is stored.
+   ============================================================================ */
+
+:root {
+  /* ---- Parametrizable brand colours (overridable at runtime by the user) ----
+     ThemeProvider may set `--accent` / `--secondary` inline on <html> from the
+     user's saved palette. Everything else (hover/soft variants) is derived from
+     these via color-mix so a single value repaints the entire UI. */
+  --accent: #58cc02;      /* Duolingo-style vivid green */
+  --secondary: #1cb0f6;   /* Duolingo-style sky blue */
+
+  /* ---- Semantic status colours (hues shared across both themes) ---- */
+  --success: #58cc02;
+  --danger: #ff4b4b;
+  --warning: #ffc800;
+
+  /* ---- Light theme surfaces & text ---- */
+  --surface: #f7f9fc;          /* page background */
+  --surface-elevated: #ffffff; /* cards / raised surfaces */
+  --surface-sunken: #eef1f6;   /* wells / track backgrounds */
+  --border: #e3e8f0;
+  --text-primary: #1f2933;
+  --text-secondary: #5a6b7b;
+  --text-on-accent: #ffffff;   /* text/icon sitting on top of accent fills */
+
+  /* ---- Derived colour variants (auto-computed from the tokens above) ----
+     color-mix keeps these in sync with any runtime palette change. */
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, #000);
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --secondary-hover: color-mix(in srgb, var(--secondary) 86%, #000);
+  --secondary-soft: color-mix(in srgb, var(--secondary) 15%, transparent);
+  --success-soft: color-mix(in srgb, var(--success) 16%, transparent);
+  --danger-hover: color-mix(in srgb, var(--danger) 86%, #000);
+  --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 20%, transparent);
+
+  /* ---- Spacing scale ----
+     NOTE: named `--space-*` (NOT `--spacing-*`). Tailwind v4 treats any
+     `--spacing-*` key defined inside `@theme` as part of its OWN reserved
+     spacing scale, which several other utility families derive from when no
+     more specific namespace is set (e.g. `max-w-2xl` fell back to reading
+     `--spacing-2xl` here instead of Tailwind's built-in 42rem, collapsing the
+     whole form to ~48px). Using a distinct `--space-*` name avoids that clash;
+     `gap-*`/`p-*`/`m-*` utilities are still generated correctly below because
+     `@theme inline` maps `--spacing-<key>: var(--space-<key>)` explicitly. */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+
+  /* ---- Typography scale (large key numbers via `display`/`numeric`) ---- */
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 2rem;
+  --font-size-3xl: 2.5rem;
+  --font-size-display: 3.5rem; /* hero numbers / "at a glance" figures */
+
+  /* ---- Border radii ---- */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-full: 9999px;
+
+  /* ---- Shadows ---- */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.16);
+  --shadow-accent: 0 6px 18px var(--accent-soft);
+
+  /* ---- Motion (durations + easings) ---- */
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+  --duration-slow: 400ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---- Dark theme overrides (only theme-dependent tokens differ) ---- */
+[data-theme="dark"] {
+  --surface: #131f24;
+  --surface-elevated: #1c2b32;
+  --surface-sunken: #0e181c;
+  --border: #2b3d45;
+  --text-primary: #f7fafc;
+  --text-secondary: #a9bccb;
+  --text-on-accent: #ffffff;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.55);
+}
+
+/* Fallback for first paint before ThemeProvider runs: honour the OS preference
+   only when no explicit theme has been set on the element. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --surface: #131f24;
+    --surface-elevated: #1c2b32;
+    --surface-sunken: #0e181c;
+    --border: #2b3d45;
+    --text-primary: #f7fafc;
+    --text-secondary: #a9bccb;
+  }
+}
+
+/* =============================================================================
+   TAILWIND THEME MAPPING
+   Expose the semantic tokens above as Tailwind utilities. Using `@theme inline`
+   means the utilities emit `var(--token)` (rather than a resolved value), so
+   theme switching and runtime palette changes work with plain classes like
+   `bg-surface`, `text-accent`, `rounded-lg`, `shadow-card`, `p-md`, `text-3xl`.
+   ============================================================================ */
+@theme inline {
+  /* Colours */
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-border: var(--border);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-on-accent: var(--text-on-accent);
+
+  /* Back-compat aliases used by the Next.js scaffold page. */
+  --color-background: var(--surface);
+  --color-foreground: var(--text-primary);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-soft: var(--secondary-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+
+  /* Named spacing utilities (p-md, gap-lg, m-xs, ...) are generated via explicit
+     `@utility` rules further down this file, NOT via `@theme`. Defining a
+     `--spacing-<key>` entry inside `@theme` — regardless of what value it
+     points to — makes Tailwind v4 treat that key as part of its OWN reserved
+     spacing scale, which other utility families (e.g. `max-w-2xl`, which
+     otherwise resolves to Tailwind's built-in 42rem) fall back to reading when
+     no more specific namespace wins. That collision previously collapsed
+     `max-w-2xl` to our 3rem spacing value, shrinking every form to ~48px. See
+     the `@utility` block below for the actual `gap-*`/`p-*`/`m-*` definitions. */
+
+  /* Font sizes: text-xs ... text-display */
+  --text-xs: var(--font-size-xs);
+  --text-sm: var(--font-size-sm);
+  --text-base: var(--font-size-base);
+  --text-lg: var(--font-size-lg);
+  --text-xl: var(--font-size-xl);
+  --text-2xl: var(--font-size-2xl);
+  --text-3xl: var(--font-size-3xl);
+  --text-display: var(--font-size-display);
+
+  /* Radii: rounded-sm ... rounded-full */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-full: var(--radius-full);
+
+  /* Shadows: shadow-sm / shadow-card / shadow-lg / shadow-accent */
+  --shadow-sm: var(--shadow-sm);
+  --shadow-card: var(--shadow-card);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-accent: var(--shadow-accent);
+
+  /* Easings: ease-out-soft / ease-bounce */
+  --ease-out-soft: var(--ease-out);
+  --ease-bounce: var(--ease-bounce);
+
+  /* Fonts (from next/font in layout.tsx) */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* =============================================================================
+   SEMANTIC SPACING UTILITIES (gap-*, p-*, px-*, py-*, m-*, mx-*, my-*)
+   -----------------------------------------------------------------------------
+   Defined as explicit `@utility` rules (Tailwind v4's supported mechanism for
+   custom utilities) rather than inside `@theme`, specifically so these named
+   sizes (xs/sm/md/lg/xl/2xl) never register in Tailwind's reserved
+   `--spacing-*` scale — see the note above `--space-*` in :root for why that
+   collision previously broke `max-w-2xl` (and anything else sharing those
+   keys) across the app.
+   ============================================================================ */
+@utility gap-xs { gap: var(--space-xs); }
+@utility gap-sm { gap: var(--space-sm); }
+@utility gap-md { gap: var(--space-md); }
+@utility gap-lg { gap: var(--space-lg); }
+@utility gap-xl { gap: var(--space-xl); }
+@utility gap-2xl { gap: var(--space-2xl); }
+
+@utility p-xs { padding: var(--space-xs); }
+@utility p-sm { padding: var(--space-sm); }
+@utility p-md { padding: var(--space-md); }
+@utility p-lg { padding: var(--space-lg); }
+@utility p-xl { padding: var(--space-xl); }
+@utility p-2xl { padding: var(--space-2xl); }
+
+@utility px-xs { padding-inline: var(--space-xs); }
+@utility px-sm { padding-inline: var(--space-sm); }
+@utility px-md { padding-inline: var(--space-md); }
+@utility px-lg { padding-inline: var(--space-lg); }
+@utility px-xl { padding-inline: var(--space-xl); }
+
+@utility py-xs { padding-block: var(--space-xs); }
+@utility py-sm { padding-block: var(--space-sm); }
+@utility py-md { padding-block: var(--space-md); }
+@utility py-lg { padding-block: var(--space-lg); }
+@utility py-xl { padding-block: var(--space-xl); }
+
+@utility m-xs { margin: var(--space-xs); }
+@utility m-sm { margin: var(--space-sm); }
+@utility m-md { margin: var(--space-md); }
+@utility m-lg { margin: var(--space-lg); }
+@utility m-xl { margin: var(--space-xl); }
+
+@utility mx-xs { margin-inline: var(--space-xs); }
+@utility mx-sm { margin-inline: var(--space-sm); }
+@utility mx-md { margin-inline: var(--space-md); }
+@utility mx-lg { margin-inline: var(--space-lg); }
+@utility mx-xl { margin-inline: var(--space-xl); }
+
+@utility my-xs { margin-block: var(--space-xs); }
+@utility my-sm { margin-block: var(--space-sm); }
+@utility my-md { margin-block: var(--space-md); }
+@utility my-lg { margin-block: var(--space-lg); }
+@utility my-xl { margin-block: var(--space-xl); }
+
+@utility pt-xs { padding-top: var(--space-xs); }
+@utility pt-sm { padding-top: var(--space-sm); }
+@utility pt-md { padding-top: var(--space-md); }
+@utility pt-lg { padding-top: var(--space-lg); }
+@utility pt-xl { padding-top: var(--space-xl); }
+
+@utility pb-xs { padding-bottom: var(--space-xs); }
+@utility pb-sm { padding-bottom: var(--space-sm); }
+@utility pb-md { padding-bottom: var(--space-md); }
+@utility pb-lg { padding-bottom: var(--space-lg); }
+@utility pb-xl { padding-bottom: var(--space-xl); }
+
+@utility pl-xs { padding-left: var(--space-xs); }
+@utility pl-sm { padding-left: var(--space-sm); }
+@utility pl-md { padding-left: var(--space-md); }
+@utility pl-lg { padding-left: var(--space-lg); }
+@utility pl-xl { padding-left: var(--space-xl); }
+
+@utility pr-xs { padding-right: var(--space-xs); }
+@utility pr-sm { padding-right: var(--space-sm); }
+@utility pr-md { padding-right: var(--space-md); }
+@utility pr-lg { padding-right: var(--space-lg); }
+@utility pr-xl { padding-right: var(--space-xl); }
+
+@utility mt-xs { margin-top: var(--space-xs); }
+@utility mt-sm { margin-top: var(--space-sm); }
+@utility mt-md { margin-top: var(--space-md); }
+@utility mt-lg { margin-top: var(--space-lg); }
+@utility mt-xl { margin-top: var(--space-xl); }
+
+@utility mb-xs { margin-bottom: var(--space-xs); }
+@utility mb-sm { margin-bottom: var(--space-sm); }
+@utility mb-md { margin-bottom: var(--space-md); }
+@utility mb-lg { margin-bottom: var(--space-lg); }
+@utility mb-xl { margin-bottom: var(--space-xl); }
+
+@utility ml-xs { margin-left: var(--space-xs); }
+@utility ml-sm { margin-left: var(--space-sm); }
+@utility ml-md { margin-left: var(--space-md); }
+@utility ml-lg { margin-left: var(--space-lg); }
+@utility ml-xl { margin-left: var(--space-xl); }
+
+@utility mr-xs { margin-right: var(--space-xs); }
+@utility mr-sm { margin-right: var(--space-sm); }
+@utility mr-md { margin-right: var(--space-md); }
+@utility mr-lg { margin-right: var(--space-lg); }
+@utility mr-xl { margin-right: var(--space-xl); }
+
+/* =============================================================================
+   BASE + SHARED ANIMATIONS
+   ============================================================================ */
+body {
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  /* Smoothly cross-fade colours when the theme or palette changes. */
+  transition: background-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+/* Satisfying "pop" used by the Slider/Card when a task completes: the element
+   itself scales up briefly then settles (no overlaid confetti). */
+@keyframes token-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* Gentle pulse used to draw attention (e.g. streak icon growing). */
+@keyframes token-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+/* Loading spinner for the Button's loading state. */
+@keyframes token-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Modal entrance: fade + subtle lift. */
+@keyframes token-modal-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes token-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* =============================================================================
+   REWARD-MOMENT ANIMATIONS (requirement 8bis.4)
+   All are movement of the elements THEMSELVES (scale/colour/opacity), never
+   overlaid effects like confetti. Durations/easings come from the motion tokens.
+   ============================================================================ */
+
+/* (2) Period completed — a bigger, more notable celebration than the task pop:
+   a broad two-stage scale "swell" with a soft success-tinted glow ring. */
+@keyframes token-period-complete {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 var(--success-soft); }
+  35% { transform: scale(1.05); box-shadow: 0 0 0 10px var(--success-soft); }
+  70% { transform: scale(0.99); box-shadow: 0 0 0 4px transparent; }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+.animate-period-complete {
+  animation: token-period-complete var(--duration-slow) var(--ease-bounce);
+}
+
+/* (3) Streak increased — the flame grows/intensifies then settles. Larger than
+   the generic pulse so the "level up" reads clearly. */
+@keyframes token-streak-grow {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.45) rotate(-6deg); }
+  55% { transform: scale(1.2) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.animate-streak-grow {
+  animation: token-streak-grow var(--duration-slow) var(--ease-bounce);
+  transform-origin: center bottom; /* flames grow from their base */
+}
+
+/* (4) Streak broken — a SOFT, non-punitive fade: the flame dims and shrinks
+   gently (never a harsh/jarring exit), settling at a dimmed resting state. */
+@keyframes token-streak-fade {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.4; transform: scale(0.86); }
+}
+.animate-streak-fade {
+  animation: token-streak-fade var(--duration-slow) var(--ease-out-soft);
+}
+
+/* (5) Numeric threshold reached — the value/indicator flashes "success":
+   a colour + scale pulse inside the modal just before it closes. */
+@keyframes token-success-flash {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.animate-success-flash {
+  animation: token-success-flash var(--duration-base) var(--ease-bounce);
+}
+
+/* Respect reduced-motion preferences for the shared animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

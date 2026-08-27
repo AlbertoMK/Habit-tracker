@@ -1,0 +1,43 @@
+# Habit Tracker — docker-compose
+#
+# One-command deployment: `docker compose up -d --build`
+#
+# Persistence: the SQLite database file lives in the named volume `habit-tracker-data`,
+# mounted at /app/data inside the container. This means the data survives container
+# recreation, image updates, or a Raspberry Pi reboot — only `docker compose down -v`
+# (explicitly removing volumes) would delete it.
+#
+# Email (requirements.md section 4): set GMAIL_USER and GMAIL_APP_PASSWORD, either by
+# exporting them in your shell before running `docker compose up`, or by creating a
+# `.env` file next to this compose file (see .env.example). Never commit real credentials.
+#
+# Security note (requirements.md section 4.3 / 9.6): this app has NO authentication on
+# any route, including the report/reminder endpoints. It is designed to run behind a
+# private network / VPN — do not expose this container's port directly to the public
+# internet.
+
+services:
+  habit-tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: habit-tracker:latest
+    container_name: habit-tracker
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_PATH=/app/data/habit-tracker.db
+      # Timezone driving day boundaries and reminder hours. Defaults to Europe/Madrid;
+      # override by exporting TZ (or setting it in .env) before `docker compose up`,
+      # e.g. `TZ=America/New_York docker compose up -d`. Requires `tzdata` (installed in
+      # the runtime image). Uses an IANA name (see: `timedatectl list-timezones`).
+      - TZ=${TZ:-Europe/Madrid}
+      - GMAIL_USER=${GMAIL_USER:-}
+      - GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD:-}
+    volumes:
+      - habit-tracker-data:/app/data
+
+volumes:
+  habit-tracker-data:
+    name: habit-tracker-data
