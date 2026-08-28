@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import type { IconId } from "@/lib/icons";
 import type { Habit } from "@/lib/db/types";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { NumericValueModal, type NumericSubmitResult } from "./NumericValueModal";
+import { ManualEntryModal } from "./ManualEntryModal";
 import { ReassignmentModal } from "./ReassignmentModal";
 import { CategoryOverlapDialog } from "./CategoryOverlapDialog";
 import {
@@ -56,7 +56,7 @@ export function HabitActionsMenu({
   const [open, setOpen] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [freeEntryOpen, setFreeEntryOpen] = useState(false);
+  const [manualEntryOpen, setManualEntryOpen] = useState(false);
   const [reassign, setReassign] = useState<FailTaskResult | null>(null);
   const [overlap, setOverlap] = useState<{ habitId: string; proposedDates: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,27 +75,16 @@ export function HabitActionsMenu({
 
   const isArchived = habit.status === "archived";
 
-  async function handleFreeEntryBoolean() {
+  async function handleManualEntrySubmit(dateISO: string, value?: number) {
     setError(null);
-    // Boolean habits ignore the value; the Server Action records the completed value.
-    const result = await logFreeEntryAction({ habitId: habit.id, dateISO });
+    const result = await logFreeEntryAction({ habitId: habit.id, dateISO, value });
     if (!result.ok) {
-      setError(result.error);
-      return;
+      return { error: result.error };
     }
-    // Moment 1 (task/entry complete) + moment 2 if this entry closed the period.
     playTaskCompleteSound();
     if (result.data.justFulfilled) playPeriodCompleteSound();
     router.refresh();
-  }
-
-  async function submitFreeEntryNumeric(value: number): Promise<NumericSubmitResult> {
-    const result = await logFreeEntryAction({ habitId: habit.id, value, dateISO });
-    if (!result.ok) return { error: result.error, meetsThreshold: false };
-    // Moment 2 if the period just closed (moment 5 chime is played by the modal on threshold).
-    if (result.data.justFulfilled) playPeriodCompleteSound();
-    router.refresh();
-    return { error: null, meetsThreshold: result.data.meetsThreshold };
+    return { error: null };
   }
 
   async function handleFail() {
@@ -117,12 +106,11 @@ export function HabitActionsMenu({
   if (!isArchived) {
     items.push({
       key: "free",
-      label: "Registrar entrada libre",
+      label: "Añadir entrada manual",
       icon: "plus",
       onSelect: () => {
         setOpen(false);
-        if (habit.valueType === "numeric") setFreeEntryOpen(true);
-        else handleFreeEntryBoolean();
+        setManualEntryOpen(true);
       },
     });
     if (taskId && taskPending) {
@@ -268,18 +256,13 @@ export function HabitActionsMenu({
         </Text>
       </ConfirmDialog>
 
-      {habit.valueType === "numeric" && (
-        <NumericValueModal
-          open={freeEntryOpen}
-          onClose={() => setFreeEntryOpen(false)}
-          title={`Entrada libre · ${habit.title}`}
-          unit={habit.numericUnit}
-          threshold={habit.numericThreshold}
-          comparator={habit.thresholdComparator}
-          submitLabel="Registrar"
-          onSubmit={submitFreeEntryNumeric}
-        />
-      )}
+      <ManualEntryModal
+        open={manualEntryOpen}
+        onClose={() => setManualEntryOpen(false)}
+        habit={habit}
+        defaultDateISO={dateISO}
+        onSubmit={handleManualEntrySubmit}
+      />
 
       <ReassignmentModal
         open={reassign !== null}

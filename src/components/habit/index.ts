@@ -14,4 +14,5 @@ export { HabitForm } from "./HabitForm";
 export { CategoryForm } from "./CategoryForm";
 export { IconPicker } from "./IconPicker";
 export { CalendarMiniView } from "./CalendarMiniView";
+export { ManualEntryModal } from "./ManualEntryModal";
 export { Field, TextInput, Select } from "./fields";

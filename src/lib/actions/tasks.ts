@@ -84,11 +84,13 @@ export async function completeTaskAction(
       date: task.date,
       value,
     });
-    await updateTask(task.id, { status: "completed" });
     const status = await recomputeAndPersist(habit.id, fromISODate(task.date));
-
-    const recordFlag = status?.recordFlags.find((f) => f.recordId === record.id);
     const fulfilled = status?.fulfilled ?? false;
+
+    if (fulfilled) {
+      await updateTask(task.id, { status: "completed" });
+    }
+    const recordFlag = status?.recordFlags.find((f) => f.recordId === record.id);
     logger.info("task.completed", { taskId: task.id, habitId: habit.id, value });
     revalidateTaskViews(habit.id);
     return ok({

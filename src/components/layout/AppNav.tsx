@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
-import { useTheme } from "./ThemeProvider";
 import type { IconId } from "@/lib/icons";
 
 interface NavLink {
@@ -28,7 +27,6 @@ const LINKS: NavLink[] = [
  */
 export function AppNav() {
   const pathname = usePathname();
-  const { theme, toggleTheme } = useTheme();
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -58,14 +56,6 @@ export function AppNav() {
               </Link>
             ))}
           </div>
-          <button
-            type="button"
-            aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
-            onClick={toggleTheme}
-            className="rounded-full p-sm text-text-secondary transition-colors hover:bg-surface-sunken hover:text-text-primary"
-          >
-            <Icon id={theme === "dark" ? "sun" : "moon"} size={20} />
-          </button>
         </nav>
       </header>
 
@@ -84,15 +74,6 @@ export function AppNav() {
             {link.label}
           </Link>
         ))}
-        <button
-          type="button"
-          aria-label={theme === "dark" ? "Modo claro" : "Modo oscuro"}
-          onClick={toggleTheme}
-          className="flex flex-1 flex-col items-center gap-xs py-sm text-xs font-medium text-text-secondary"
-        >
-          <Icon id={theme === "dark" ? "sun" : "moon"} size={22} />
-          Tema
-        </button>
       </nav>
     </>
   );

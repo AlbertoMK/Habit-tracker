@@ -49,18 +49,19 @@ export function TaskSlider({ taskId, habit, completed = false }: TaskSliderProps
     setTimeout(() => setCelebrate(false), CELEBRATE_MS);
   }
 
-  async function completeBoolean() {
+  async function completeBoolean(): Promise<boolean> {
     setError(null);
     const result = await completeTaskAction({ taskId });
     if (!result.ok) {
       setError(result.error);
-      return;
+      return false;
     }
     // Moment 1: soft pop on task completion.
     playTaskCompleteSound();
     // Moment 2: only when THIS completion closed the period objective.
     if (result.data.justFulfilled) celebratePeriod();
     router.refresh();
+    return result.data.fulfilled;
   }
 
   async function submitNumeric(value: number): Promise<NumericSubmitResult> {
@@ -79,8 +80,11 @@ export function TaskSlider({ taskId, habit, completed = false }: TaskSliderProps
         defaultCompleted={completed}
         disabled={completed}
         onComplete={() => {
-          if (isNumeric) setModalOpen(true);
-          else completeBoolean();
+          if (isNumeric) {
+            setModalOpen(true);
+            return false;
+          }
+          return completeBoolean();
         }}
       />
       {error && (

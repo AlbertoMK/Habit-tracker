@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,8 +15,8 @@ import { cn } from "@/lib/cn";
 export interface SliderProps {
   /** Text shown inside the track (e.g. "Desliza para completar"). */
   label: string;
-  /** Fired once when the user slides past the completion threshold. */
-  onComplete: () => void;
+  /** Fired once when the user slides past the completion threshold. Can return false/Promise<false> to reset to origin. */
+  onComplete: () => Promise<boolean | void> | boolean | void;
   /**
    * Fraction of the track (0–1) the handle must pass to count as complete.
    * @default 0.9
@@ -62,6 +63,13 @@ export function Slider({
   const [completed, setCompleted] = useState(defaultCompleted);
   const [dragging, setDragging] = useState(false);
 
+  useEffect(() => {
+    setCompleted(defaultCompleted);
+    if (!defaultCompleted) {
+      setProgress(0);
+    }
+  }, [defaultCompleted]);
+
   const isLocked = disabled || completed;
 
   /**
@@ -80,11 +88,28 @@ export function Slider({
     return Math.min(1, Math.max(0, x / travel));
   }, []);
 
-  /** Commit a completion: lock, fill to 100%, fire callback once. */
-  const complete = useCallback(() => {
-    setCompleted(true);
+  /** Commit a completion: fire callback; lock if fulfilled or hold for 1s and animate back to origin if target not yet reached. */
+  const complete = useCallback(async () => {
     setProgress(1);
-    onComplete();
+    try {
+      const result = await onComplete();
+      if (result === false) {
+        // Habit target is not yet fully met (e.g. 1/3 or 2/3).
+        // Hold filled at 100% for 1 second to confirm registration, then animate back to origin (0)
+        setTimeout(() => {
+          setProgress(0);
+          setCompleted(false);
+        }, 1000);
+      } else {
+        // Target fully met (3/3). Lock at 100% green!
+        setCompleted(true);
+      }
+    } catch {
+      setTimeout(() => {
+        setProgress(0);
+        setCompleted(false);
+      }, 1000);
+    }
   }, [onComplete]);
 
   const handlePointerDown = useCallback(

@@ -32,10 +32,10 @@
 
 FROM node:20-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json ./
 # npm ci for reproducible installs; --omit=dev is NOT used here because the Next.js
 # build step (next stage) needs devDependencies (typescript, tailwind, eslint types, etc.).
-RUN npm ci
+RUN npm install --no-package-lock
 
 FROM node:20-alpine AS builder
 WORKDIR /app
