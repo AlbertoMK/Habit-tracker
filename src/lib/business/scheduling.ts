@@ -6,6 +6,7 @@
  * anti-loop rule). DB-backed wrappers gather the inputs (candidate days, category-occupied
  * days) and delegate to the pure functions.
  */
+import { getISODay } from "date-fns";
 import { getHabitById, listActiveHabits } from "../db/repositories/habits";
 import { listTasks } from "../db/repositories/tasks";
 import type { Habit, RecurrencePeriod } from "../db/types";
@@ -36,6 +37,40 @@ export function pickEvenlyDistributed<T>(sorted: readonly T[], count: number): T
     picked.push(sorted[Math.floor((i * n) / count)]);
   }
   return picked;
+}
+
+/**
+ * Pure helper to determine whether an active habit is scheduled for a given date.
+ */
+export function isHabitScheduledForDate(habit: Habit, dateInput: Date | string): boolean {
+  if (habit.status !== "active") return false;
+  const dateObj = typeof dateInput === "string" ? fromISODate(dateInput) : dateInput;
+  const dateISO = typeof dateInput === "string" ? dateInput : toISODate(dateInput);
+
+  if (habit.endDate && dateISO > habit.endDate) {
+    return false;
+  }
+
+  // Daily recurrence
+  if (habit.recurrencePeriod === "day") {
+    if (habit.manualWeekdays && habit.manualWeekdays.length > 0) {
+      const weekday = getISODay(dateObj);
+      return habit.manualWeekdays.includes(weekday);
+    }
+    return true;
+  }
+
+  // Weekly or Monthly recurrence with manualWeekdays
+  if (habit.manualWeekdays && habit.manualWeekdays.length > 0) {
+    const weekday = getISODay(dateObj);
+    return habit.manualWeekdays.includes(weekday);
+  }
+
+  // Weekly or Monthly recurrence with even distribution
+  const bounds = getPeriodBounds(habit.recurrencePeriod, dateObj);
+  const days = daysInPeriod(bounds);
+  const scheduledDays = pickEvenlyDistributed(days, habit.recurrenceTimes);
+  return scheduledDays.includes(dateISO);
 }
 
 // ------------------------------------------------------------------

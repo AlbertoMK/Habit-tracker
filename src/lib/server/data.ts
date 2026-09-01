@@ -32,6 +32,7 @@ import {
 import { getHabitStreak } from "@/lib/business/streaks";
 import { getHabitAffinity, getGlobalAffinity, computeGlobalAffinity } from "@/lib/business/affinity";
 import { fromISODate, getPeriodBounds, toISODate } from "@/lib/business/periods";
+import { isHabitScheduledForDate } from "@/lib/business/scheduling";
 import {
   computeHeatmapDays,
   lastNDaysISO,
@@ -130,26 +131,54 @@ export async function getObjectivesView(now: Date = new Date()): Promise<{
   };
 }
 
-/** Tasks planned for `date`, enriched for the "Hoy" view. */
+/** Tasks planned/scheduled for `date`, enriched for the "Hoy" view (computed on-the-fly). */
 export async function getTasksForDate(
   date: Date,
   now: Date = new Date(),
 ): Promise<TaskOverview[]> {
   await ensureSchema();
   const dateISO = toISODate(date);
-  const [tasks, categories] = await Promise.all([
-    listTasks({ from: dateISO, to: dateISO }),
+  const [activeHabits, categories, dbTasks] = await Promise.all([
+    listActiveHabits(),
     listCategories(),
+    listTasks({ from: dateISO, to: dateISO }),
   ]);
   const map = categoryMap(categories);
+  const dbTasksMap = new Map(dbTasks.map((t) => [t.habitId, t]));
   const result: TaskOverview[] = [];
-  for (const task of tasks) {
-    const habit = await getHabitById(task.habitId);
-    if (!habit) continue;
+
+  for (const habit of activeHabits) {
+    const isScheduled = isHabitScheduledForDate(habit, date);
+    const dayRecords = await listRecords({ habitId: habit.id, from: dateISO, to: dateISO });
+    const hasRecords = dayRecords.length > 0;
+    const dbTask = dbTasksMap.get(habit.id);
+
+    if (!isScheduled && !hasRecords && !dbTask) {
+      continue;
+    }
+
     const [status, streak] = await Promise.all([
       getHabitPeriodStatus(habit.id, date, now),
       getHabitStreak(habit.id, now),
     ]);
+
+    let taskStatus: Task["status"] = "pending";
+    if (dbTask) {
+      taskStatus = dbTask.status;
+    } else if (status?.fulfilled) {
+      taskStatus = "completed";
+    }
+
+    const task: Task = dbTask ?? {
+      id: `virtual-${habit.id}-${dateISO}`,
+      habitId: habit.id,
+      date: dateISO,
+      source: "auto",
+      status: taskStatus,
+      createdAt: dateISO,
+      updatedAt: dateISO,
+    };
+
     result.push({
       task,
       habit,
@@ -158,14 +187,32 @@ export async function getTasksForDate(
       streak,
     });
   }
+
   return result;
 }
 
-/** ISO dates in [fromISO, toISO] that have at least one planned task (for calendar dots). */
+/** ISO dates in [fromISO, toISO] that have at least one planned task or record (for calendar dots). */
 export async function getTaskDatesInRange(fromISO: string, toISO: string): Promise<string[]> {
   await ensureSchema();
-  const tasks = await listTasks({ from: fromISO, to: toISO });
-  return [...new Set(tasks.map((t) => t.date))];
+  const [activeHabits, records, tasks] = await Promise.all([
+    listActiveHabits(),
+    listRecords({ from: fromISO, to: toISO }),
+    listTasks({ from: fromISO, to: toISO }),
+  ]);
+  const taskDates = new Set<string>();
+
+  for (const t of tasks) taskDates.add(t.date);
+  for (const r of records) taskDates.add(r.date);
+
+  const daysISO = lastNDaysISO(100, fromISODate(toISO)).filter((d) => d >= fromISO && d <= toISO);
+  for (const habit of activeHabits) {
+    for (const dISO of daysISO) {
+      if (isHabitScheduledForDate(habit, dISO)) {
+        taskDates.add(dISO);
+      }
+    }
+  }
+  return [...taskDates];
 }
 
 /** Full detail bundle for a single habit (requirement 7.5). */

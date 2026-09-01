@@ -33,7 +33,9 @@ function revalidateTaskViews(habitId?: string): void {
 }
 
 export interface CompleteTaskInput {
-  taskId: string;
+  taskId?: string;
+  habitId?: string;
+  dateISO?: string;
   /** Numeric amount (required for numeric habits, ignored for boolean). */
   value?: number;
 }
@@ -55,13 +57,34 @@ export async function completeTaskAction(
   input: CompleteTaskInput,
 ): Promise<ActionResult<CompleteTaskResult>> {
   try {
-    const task = await getTaskById(input.taskId);
-    if (!task) return fail("La tarea no existe");
-    const habit = await getHabitById(task.habitId);
+    let habitId = input.habitId;
+    let dateISO = input.dateISO;
+    let realTaskId: string | null = null;
+
+    if (input.taskId) {
+      if (input.taskId.startsWith("virtual-")) {
+        const parts = input.taskId.split("-");
+        if (parts.length >= 5) {
+          dateISO = parts.slice(-3).join("-");
+          habitId = parts.slice(1, -3).join("-");
+        }
+      } else {
+        const dbTask = await getTaskById(input.taskId);
+        if (dbTask) {
+          habitId = dbTask.habitId;
+          dateISO = dbTask.date;
+          realTaskId = dbTask.id;
+        }
+      }
+    }
+
+    if (!habitId) return fail("Identificador de hábito no encontrado");
+    if (!dateISO) dateISO = toISODate(new Date());
+
+    const habit = await getHabitById(habitId);
     if (!habit) return fail("El hábito no existe");
 
-    // Guard against a stale UI (e.g. an old "Hoy" tab left open after the habit was archived in
-    // another tab): completing/failing a task of a non-active habit must be rejected, not applied.
+    // Guard against a stale UI
     if (habit.status !== "active") {
       return fail("No se puede modificar una tarea de un hábito archivado");
     }
@@ -73,25 +96,24 @@ export async function completeTaskAction(
     }
     const value = habit.valueType === "numeric" ? input.value! : BOOLEAN_COMPLETED_VALUE;
 
-    // Snapshot fulfillment BEFORE recording, so we can tell whether this completion is the one
-    // that closes the period objective (transition false → true) for the reward moment.
-    const before = await getHabitPeriodStatus(habit.id, fromISODate(task.date));
+    const refDate = fromISODate(dateISO);
+    const before = await getHabitPeriodStatus(habit.id, refDate);
     const wasFulfilled = before?.fulfilled ?? false;
 
     const record = await createRecord({
       habitId: habit.id,
-      taskId: task.id,
-      date: task.date,
+      taskId: realTaskId,
+      date: dateISO,
       value,
     });
-    const status = await recomputeAndPersist(habit.id, fromISODate(task.date));
+    const status = await recomputeAndPersist(habit.id, refDate);
     const fulfilled = status?.fulfilled ?? false;
 
-    if (fulfilled) {
-      await updateTask(task.id, { status: "completed" });
+    if (fulfilled && realTaskId) {
+      await updateTask(realTaskId, { status: "completed" });
     }
     const recordFlag = status?.recordFlags.find((f) => f.recordId === record.id);
-    logger.info("task.completed", { taskId: task.id, habitId: habit.id, value });
+    logger.info("task.completed", { habitId: habit.id, dateISO, value });
     revalidateTaskViews(habit.id);
     return ok({
       fulfilled,

@@ -125,34 +125,9 @@ type InitialAssignmentOutcome =
  * Rolling generation of FUTURE periods is a later phase.
  */
 async function materializeInitialAssignment(
-  habitId: string,
-  now: Date = new Date(),
+  _habitId: string,
+  _now: Date = new Date(),
 ): Promise<InitialAssignmentOutcome> {
-  const habit = await getHabitById(habitId);
-  if (!habit || habit.status !== "active") return { kind: "done" };
-
-  const bounds = getPeriodBounds(habit.recurrencePeriod, now);
-  const todayISO = toISODate(now);
-  const fromISO = todayISO > bounds.startISO ? todayISO : bounds.startISO;
-
-  if (habit.recurrencePeriod !== "day" && habit.manualWeekdays && habit.manualWeekdays.length > 0) {
-    const chosen = new Set(habit.manualWeekdays);
-    const dates = daysInPeriod(bounds).filter((d) => {
-      if (d < fromISO) return false;
-      if (habit.endDate && d > habit.endDate) return false;
-      return chosen.has(getISODay(new Date(`${d}T00:00:00`)));
-    });
-    await materializeAssignment(habitId, dates, "manual");
-    return { kind: "done" };
-  }
-
-  const plan = await planHabitAutoAssignment(habitId, now);
-  if (!plan) return { kind: "done" };
-  if (plan.status === "requires_confirmation") {
-    // Anti-loop rule: hand the best uniform proposal back ONCE; do not materialize yet.
-    return { kind: "requires_confirmation", proposedDates: plan.proposedDates };
-  }
-  await materializeAssignment(habitId, plan.dates, "auto");
   return { kind: "done" };
 }
 
