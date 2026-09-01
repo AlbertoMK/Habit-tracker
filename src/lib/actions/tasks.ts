@@ -20,7 +20,7 @@ import {
   type ReassignResult,
 } from "@/lib/business/scheduling";
 import { BOOLEAN_COMPLETED_VALUE, getHabitPeriodStatus } from "@/lib/business/compliance";
-import { fromISODate } from "@/lib/business/periods";
+import { fromISODate, toISODate } from "@/lib/business/periods";
 import { logger } from "@/lib/logger";
 import { recomputeAndPersist, toErrorMessage } from "./helpers";
 import { fail, ok, type ActionResult } from "./types";
@@ -79,7 +79,7 @@ export async function completeTaskAction(
     }
 
     if (!habitId) return fail("Identificador de hábito no encontrado");
-    if (!dateISO) dateISO = toISODate(new Date());
+    const targetDateISO: string = dateISO ?? toISODate(new Date());
 
     const habit = await getHabitById(habitId);
     if (!habit) return fail("El hábito no existe");
@@ -96,14 +96,14 @@ export async function completeTaskAction(
     }
     const value = habit.valueType === "numeric" ? input.value! : BOOLEAN_COMPLETED_VALUE;
 
-    const refDate = fromISODate(dateISO);
+    const refDate = fromISODate(targetDateISO);
     const before = await getHabitPeriodStatus(habit.id, refDate);
     const wasFulfilled = before?.fulfilled ?? false;
 
     const record = await createRecord({
       habitId: habit.id,
       taskId: realTaskId,
-      date: dateISO,
+      date: targetDateISO,
       value,
     });
     const status = await recomputeAndPersist(habit.id, refDate);
@@ -113,7 +113,7 @@ export async function completeTaskAction(
       await updateTask(realTaskId, { status: "completed" });
     }
     const recordFlag = status?.recordFlags.find((f) => f.recordId === record.id);
-    logger.info("task.completed", { habitId: habit.id, dateISO, value });
+    logger.info("task.completed", { habitId: habit.id, dateISO: targetDateISO, value });
     revalidateTaskViews(habit.id);
     return ok({
       fulfilled,

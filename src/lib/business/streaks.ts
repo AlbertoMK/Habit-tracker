@@ -51,16 +51,24 @@ export async function computeHabitStreakWithLoader(
   loadRecords: (fromISO: string, toISO: string) => Promise<Array<{ id: string; date: string; value: number; createdAt: string }>>,
 ): Promise<number> {
   const period: RecurrencePeriod = habit.recurrencePeriod;
-  const habitStartISO = habit.createdAt.slice(0, 10); // "YYYY-MM-DD" prefix of the ISO timestamp
+  const habitStartISO = habit.createdAt.slice(0, 10); // "YYYY-MM-DD" prefix
 
+  // 1. Evaluate current (in-progress) period: if fulfilled, it adds +1 to the streak
   const currentBounds = getPeriodBounds(period, now);
-  // Reference date inside the most recent closed period (day before the current period starts).
-  let referenceISO = shiftToPreviousPeriodDate(currentBounds.startISO);
+  const currentRecords = await loadRecords(currentBounds.startISO, currentBounds.endISO);
+  const currentStatus = computePeriodStatus(habit, currentRecords, now, now);
 
   let streak = 0;
+  if (currentStatus.fulfilled) {
+    streak += 1;
+  }
+
+  // 2. Walk backwards through previous closed periods
+  let referenceISO = shiftToPreviousPeriodDate(currentBounds.startISO);
+
   for (let i = 0; i < MAX_STREAK_LOOKBACK_PERIODS; i++) {
     const bounds = getPeriodBounds(period, fromISODate(referenceISO));
-    // Stop once the period ends before the habit even existed — no relevant history beyond this.
+    // Stop once the period ends before the habit existed
     if (bounds.endISO < habitStartISO) break;
 
     const records = await loadRecords(bounds.startISO, bounds.endISO);
@@ -70,6 +78,7 @@ export async function computeHabitStreakWithLoader(
     streak += 1;
     referenceISO = shiftToPreviousPeriodDate(bounds.startISO);
   }
+
   return streak;
 }
 
