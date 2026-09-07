@@ -51,7 +51,6 @@ export async function computeHabitStreakWithLoader(
   loadRecords: (fromISO: string, toISO: string) => Promise<Array<{ id: string; date: string; value: number; createdAt: string }>>,
 ): Promise<number> {
   const period: RecurrencePeriod = habit.recurrencePeriod;
-  const habitStartISO = habit.createdAt.slice(0, 10); // "YYYY-MM-DD" prefix
 
   // 1. Evaluate current (in-progress) period: if fulfilled, it adds +1 to the streak
   const currentBounds = getPeriodBounds(period, now);
@@ -68,8 +67,6 @@ export async function computeHabitStreakWithLoader(
 
   for (let i = 0; i < MAX_STREAK_LOOKBACK_PERIODS; i++) {
     const bounds = getPeriodBounds(period, fromISODate(referenceISO));
-    // Stop once the period ends before the habit existed
-    if (bounds.endISO < habitStartISO) break;
 
     const records = await loadRecords(bounds.startISO, bounds.endISO);
     const status = computePeriodStatus(habit, records, fromISODate(referenceISO), now);
